@@ -14,6 +14,12 @@ The differences are the host, the token and the categories: Hexium takes categor
 Thunderstore takes community category slugs (see each store's
 /api/experimental/community/riskofrain2/category/).
 
+Hexium picks the game from the host and ignores the `communities` field: hexium.gg itself has no
+community (its /api/experimental/current-community/ answers "No community context.") and files a
+submission under Valheim, while riskofrain2.hexium.gg answers "riskofrain2". So the Hexium base is
+the game's own subdomain, and the upload stops before sending anything if the host reports another
+community.
+
 Standard library only: this runs on a CI box with nothing installed.
 
 Neither store documents the shape of its Authorization header, so the first authenticated call
@@ -43,13 +49,15 @@ COMMUNITY = "riskofrain2"
 
 STORES = {
     "hexium": {
-        "base": "https://hexium.gg",
+        "base": f"https://{COMMUNITY}.hexium.gg",
+        "community_check": True,
         "token": "HEXIUM_TOKEN",
         "page": "https://riskofrain2.hexium.gg/mods/{team}/{name}",
         "where": "your Hexium team settings",
     },
     "thunderstore": {
         "base": "https://thunderstore.io",
+        "community_check": False,
         "token": "THUNDERSTORE_TOKEN",
         "page": "https://thunderstore.io/c/riskofrain2/p/{team}/{name}/",
         "where": "a service account of your Thunderstore team",
@@ -130,6 +138,34 @@ def put_part(url, chunk):
         raise Failed(f"part upload failed {error.code}: {error.read().decode('utf-8', 'replace')[:400]}")
 
 
+def host_community(base):
+    """The community a store host files submissions under, or None if it names none."""
+    request = urllib.request.Request(
+        base + "/api/experimental/current-community/",
+        headers={"Accept": "application/json", "User-Agent": "isimp-release/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            return json.loads(response.read().decode("utf-8")).get("identifier")
+    except urllib.error.HTTPError:
+        return None
+
+
+def require_community(base):
+    """Stop before uploading when the host would file the package under another game."""
+    found = host_community(base)
+    if found != COMMUNITY:
+        raise Failed(f"{base} files submissions under {found or 'no community'}, not {COMMUNITY}")
+    log(f"{base} files submissions under {found}")
+
+
+def submitted_communities(result):
+    """The community identifiers a submit result lists the new version in."""
+    if not isinstance(result, dict):
+        return []
+    return [entry.get("community", {}).get("identifier") for entry in result.get("available_communities", [])]
+
+
 def check(zip_path):
     """Validate the package against the stores' stated rules. Returns the manifest."""
     if not os.path.isfile(zip_path):
@@ -176,6 +212,9 @@ def publish(store, zip_path, manifest, team, categories, token):
     filename = os.path.basename(zip_path)
     state = {"scheme": None}
 
+    if site["community_check"]:
+        require_community(base)
+
     log(f"initiating upload of {filename} ({size:,} bytes) to {base}")
     initiated = authenticated_call(
         base,
@@ -214,6 +253,11 @@ def publish(store, zip_path, manifest, team, categories, token):
 
     log(f"submitting as {team}/{manifest['name']} {manifest['version_number']}")
     result = authenticated_call(base, "/api/experimental/submission/submit/", submission, token, state)
+
+    listed = submitted_communities(result)
+    if COMMUNITY not in listed:
+        raise Failed(f"the store listed the version under {listed or 'no community'}, not {COMMUNITY}; "
+                     f"remove it there by hand")
 
     version = result.get("package_version", {}) if isinstance(result, dict) else {}
     full_name = version.get("full_name") or f"{team}-{manifest['name']}-{manifest['version_number']}"
