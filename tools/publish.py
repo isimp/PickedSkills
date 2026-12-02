@@ -41,6 +41,7 @@ import json
 import os
 import struct
 import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -159,6 +160,35 @@ def require_community(base):
     log(f"{base} files submissions under {found}")
 
 
+def hexium_listed_versions(team, name):
+    """The versions Hexium's public Risk of Rain 2 listing shows for the package."""
+    request = urllib.request.Request(
+        f"https://hexium.gg/api/experimental/frontend/c/{COMMUNITY}/p/{team}/{name}/",
+        headers={"Accept": "application/json", "User-Agent": "isimp-release/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            listing = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError:
+        return []
+    if listing.get("community_identifier") != COMMUNITY:
+        return []
+    return [entry.get("version_number") for entry in listing.get("versions", []) if entry.get("is_active", True)]
+
+
+def require_hexium_listing(team, name, version):
+    """Hexium's submit answer names Valheim even for a Risk of Rain 2 upload, so the public
+    listing is the evidence: fail unless it shows this version within a minute."""
+    found = []
+    for _ in range(6):
+        found = hexium_listed_versions(team, name)
+        if version in found:
+            log(f"Hexium lists {team}/{name} {version} under {COMMUNITY}")
+            return
+        time.sleep(10)
+    raise Failed(f"Hexium's {COMMUNITY} listing shows {found or 'no version'} of {team}/{name}, not {version}")
+
+
 def submitted_communities(result):
     """The community identifiers a submit result lists the new version in."""
     if not isinstance(result, dict):
@@ -254,10 +284,13 @@ def publish(store, zip_path, manifest, team, categories, token):
     log(f"submitting as {team}/{manifest['name']} {manifest['version_number']}")
     result = authenticated_call(base, "/api/experimental/submission/submit/", submission, token, state)
 
-    listed = submitted_communities(result)
-    if COMMUNITY not in listed:
-        raise Failed(f"the store listed the version under {listed or 'no community'}, not {COMMUNITY}; "
-                     f"remove it there by hand")
+    if store == "hexium":
+        require_hexium_listing(team, manifest["name"], manifest["version_number"])
+    else:
+        listed = submitted_communities(result)
+        if COMMUNITY not in listed:
+            raise Failed(f"the store listed the version under {listed or 'no community'}, not {COMMUNITY}; "
+                         f"remove it there by hand")
 
     version = result.get("package_version", {}) if isinstance(result, dict) else {}
     full_name = version.get("full_name") or f"{team}-{manifest['name']}-{manifest['version_number']}"

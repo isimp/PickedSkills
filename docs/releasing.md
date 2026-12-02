@@ -57,7 +57,7 @@ Launch the game once with the new build and check the log for `picked skill(s) i
 3. `POST /api/experimental/usermedia/{uuid}/finish-upload/` with those ETags.
 4. `POST /api/experimental/submission/submit/` with `author_name` set to the team, `communities` set to `["riskofrain2"]` and the categories.
 
-Hexium decides the game from the host, not from `communities`: a submission to `hexium.gg` itself is filed under Valheim. The script therefore sends Hexium requests to `riskofrain2.hexium.gg`, asks that host's `/api/experimental/current-community/` before uploading and stops unless it answers `riskofrain2`. After submitting, it fails if either store lists the version under any other game.
+Hexium decides the game from the host, not from `communities`: a submission to `hexium.gg` itself is filed under Valheim. The script therefore sends Hexium requests to `riskofrain2.hexium.gg`, asks that host's `/api/experimental/current-community/` before uploading and stops unless it answers `riskofrain2`. Hexium's submit answer names Valheim even when the upload went to Risk of Rain 2, so after a Hexium submit the script reads the public Risk of Rain 2 listing instead and fails unless the new version shows up there within a minute. For Thunderstore it checks the communities in the submit answer.
 
 For authorization the script tries `Bearer` first and falls back to `Token`, printing which one the server accepted.
 
