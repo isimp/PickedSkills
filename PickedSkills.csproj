@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>PickedSkills</AssemblyName>
+    <RootNamespace>PickedSkills</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0</Version>
+    <Authors>isimp</Authors>
+    <Product>PickedSkills</Product>
+    <Description>Unlock single locked skills in the loadout with a right-click, without achievements and without touching the save.</Description>
+    <Copyright>Copyright (c) 2026 isimp</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <DebugType>portable</DebugType>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <Import Project="BuildChecks.props" />
+  <Import Project="GameReferences.props" />
+
+  <!-- The unit tests are a project of their own. -->
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+  </ItemGroup>
+
+  <Target Name="DeployToProfile" AfterTargets="Build"
+          Condition="'$(LibsDir)' == '' And Exists('$(BepInExDir)\plugins')">
+    <MakeDir Directories="$(DeployDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DeployDir)" ContinueOnError="true" />
+    <Message Importance="high" Text="PickedSkills -> $(DeployDir)" />
+  </Target>
+
+</Project>

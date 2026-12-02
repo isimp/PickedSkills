@@ -1,0 +1,7 @@
+{
+  "name": "PickedSkills",
+  "version_number": "0.1.0",
+  "website_url": "https://github.com/isimp/PickedSkills",
+  "description": "Right-click a locked skill in the loadout to unlock it, and again to lock it back. Your save and achievements stay untouched, and picked skills are marked so you always know which ones you earned.",
+  "dependencies": []
+}
